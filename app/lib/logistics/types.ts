@@ -137,6 +137,8 @@ export type ShipmentCollection = {
 export type Shipment = {
   id: number;
   trackingNumber: string;
+  /** 1 the first time; 2 or more when the carrier sent it again after a failed try. */
+  retryNumber?: number;
   sourceOrder: string | null;
   senderName: string | null;
   remito: string | null;

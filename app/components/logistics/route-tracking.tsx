@@ -566,6 +566,11 @@ export function RouteTracking({ routeId }: { routeId: number }) {
                     <tr key={shipment.id}>
                       <td data-label="Guía">
                         <strong>{shipment.trackingNumber}</strong>
+                        {(shipment.retryNumber ?? 1) > 1 ? (
+                          <div className="table-muted" style={{ fontSize: "0.8rem" }}>
+                            Reintento · {shipment.retryNumber}.º intento
+                          </div>
+                        ) : null}
                       </td>
                       <td data-label="Estado">
                         <StatusPill

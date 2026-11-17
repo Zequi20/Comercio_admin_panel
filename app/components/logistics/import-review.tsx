@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, CircleSlash, Crosshair, MoreHorizontal, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleSlash, Crosshair, MoreHorizontal, RotateCcw, Trash2, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -27,7 +27,7 @@ import { SheetSettlement } from "@/app/components/logistics/sheet-settlement";
 import { StopDistribution } from "@/app/components/logistics/stop-distribution";
 import { paginateRows, TablePagination, type TablePaginationState } from "@/app/components/table-pagination";
 
-type RowFilter = "all" | "blocking" | "warnings" | "noLocation" | "duplicates" | "excluded";
+type RowFilter = "all" | "blocking" | "warnings" | "retries" | "noLocation" | "duplicates" | "excluded";
 
 const LOCATION_LABEL = {
   COORDINATES: "Coordenadas",
@@ -37,7 +37,34 @@ const LOCATION_LABEL = {
 
 const ROWS_PAGE_SIZE = 25;
 
-const DUPLICATE_CODES = new Set(["TRACKING_DUPLICATED_IN_FILE", "TRACKING_ALREADY_IMPORTED"]);
+/** TRACKING_ALREADY_IMPORTED only shows up on drafts analysed before guides could come back as retries. */
+const DUPLICATE_CODES = new Set([
+  "TRACKING_DUPLICATED_IN_FILE",
+  "TRACKING_ALREADY_DELIVERED",
+  "TRACKING_IN_OPEN_ROUTE",
+  "TRACKING_ALREADY_IMPORTED",
+]);
+
+/** The carrier gives up on a guide after this many tries; the API warns from this one on. */
+const CARRIER_RETRY_LIMIT = 3;
+
+/** Which try this guide is when it comes back from an earlier sheet, or null the first time. */
+const retryNumberOf = (row: ImportRow): number | null => {
+  const issue = row.warnings.find((warning) => warning.code === "TRACKING_RETRY");
+  const value = Number(issue?.details?.retryNumber);
+  return issue && Number.isFinite(value) ? value : null;
+};
+
+function RetryPill({ retryNumber }: { retryNumber: number }) {
+  return (
+    <span
+      className={`lg-status ${retryNumber >= CARRIER_RETRY_LIMIT ? "lg-tone-warning" : "lg-tone-info"}`}
+      title={retryNumber >= CARRIER_RETRY_LIMIT ? "Si no se entrega esta vez, la empresa la da por rechazada" : undefined}
+    >
+      <RotateCcw size={14} aria-hidden="true" /> Reintento · {retryNumber}.º intento
+    </span>
+  );
+}
 
 /**
  * Observations that ask nothing of the merchant: the guide works as is. They are shown apart, as
@@ -58,6 +85,7 @@ const FILTERS: Record<RowFilter, { label: string; test: (row: ImportRow) => bool
   all: { label: "Todas", test: () => true },
   blocking: { label: "Bloqueantes", test: (row) => isBlocking(row) && !row.excluded },
   warnings: { label: "Con observaciones", test: (row) => !isBlocking(row) && reviewWarnings(row).length > 0 },
+  retries: { label: "Reintentos", test: (row) => hasCode(row, "TRACKING_RETRY") },
   noLocation: { label: "Sin ubicación precisa", test: (row) => hasCode(row, "LOCATION_NOT_PRECISE") },
   duplicates: { label: "Posibles duplicados", test: (row) => hasCode(row, DUPLICATE_CODES) },
   excluded: { label: "Excluidas", test: (row) => row.excluded },
@@ -646,6 +674,11 @@ export function ImportReview({ importId }: { importId: number }) {
                     >
                       <td data-label="Guía">
                         <strong>{data?.trackingNumber ?? String(raw.trackingNumber ?? "—")}</strong>
+                        {retryNumberOf(row) !== null ? (
+                          <div style={{ marginTop: 4 }}>
+                            <RetryPill retryNumber={retryNumberOf(row)!} />
+                          </div>
+                        ) : null}
                       </td>
                       <td data-label="Estado">
                         <RowStatus row={row} />
